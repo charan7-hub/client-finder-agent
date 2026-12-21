@@ -1,16 +1,11 @@
-# Architecture and implementation plan
+# Architecture
 
-The browser uses a FastAPI JSON API. SQLAlchemy's async session persists CRM records. PostgreSQL is the intended deployment database; SQLite is available for local development.
+The Vite and React workspace calls the FastAPI JSON API. SQLAlchemy async sessions persist CRM records, research, reports, jobs and schedules. Neon PostgreSQL is the intended production database. SQLite is available for local development and tests.
 
-## Delivery phases
+Alembic migrations establish the CRM baseline and add intelligence and job tables. PostgreSQL installations require an explicit migration before startup. Existing baseline tables are retained.
 
-1. Foundation: local lead, research, draft, activity and follow-up records. Authentication, role ownership and migrations remain outstanding.
-2. Apollo discovery and selected enrichment, with provider credit tracking.
-3. Public research and Nemotron analysis with evidence records.
-4. Deterministic scoring and personalized draft generation. Manual drafts and approval records are available.
-5. Gmail connection and approved sending.
-6. Reply classification, suppression and scheduled follow-up processing.
-7. Analytics, Telegram notifications and operational readiness.
+OpenStreetMap Overpass supplies discovery results. Tavily returns website candidates for manual selection. Firecrawl extracts the selected page. NVIDIA Nemotron produces a Pydantic-validated report and score components. Scores are summed by the application.
 
-The local application does not connect to external providers or send email. The current approval status records a local decision only. Production deployment requires completion of the outstanding phases and independent review of access controls and data handling.
+The independent worker claims jobs from PostgreSQL and processes discovery, extraction and analysis. Jobs have leases, retries and cancellation requests. Schedules enqueue jobs at configured intervals. PostgreSQL row locking is used for claims. Concurrent PostgreSQL behaviour remains to be verified.
 
+The current app is local-only. Authentication, role permissions and team assignment remain unfinished.

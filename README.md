@@ -1,10 +1,10 @@
 # Team Taurus Client Intelligence
 
-The current application provides a local CRM workspace, lead notes, research records, draft approvals, follow-up reminders and an OpenStreetMap discovery form. Discovery searches by coordinates and radius and records source identifiers. Approval records a local decision and sends no email.
+The local workspace includes CRM records, notes, discovery, website research, AI reports, scores, CSV export and job monitoring. Configure provider credentials before using research. Draft approval records a local decision and sends no email.
 
-## Local development
+## Windows development
 
-Install Python 3.12+ and Node.js 20+. On Windows, from the project root
+Install Python 3.12+ and Node.js 20+. From the project root
 
 ```powershell
 python -m venv .venv
@@ -15,12 +15,14 @@ Set-Location ..
 .\.venv\Scripts\python.exe start.py
 ```
 
-On Linux, create the environment with `python3 -m venv .venv`, install requirements using `.venv/bin/python -m pip`, run `npm install` in frontend, then run `.venv/bin/python start.py`.
+On Linux create the environment with `python3 -m venv .venv`, install requirements using `.venv/bin/python -m pip`, run `npm install` in frontend, then run `.venv/bin/python start.py`.
 
-Open http://127.0.0.1:5173. API documentation is at http://127.0.0.1:8000/docs. Stop both processes with Ctrl+C. No containers are required.
+Open http://127.0.0.1:5173. API documentation is at http://127.0.0.1:8000/docs. The launcher starts the API, frontend and worker. Stop them with Ctrl+C.
 
-The current default is a local SQLite database. For PostgreSQL, set `DATABASE_URL` to a SQLAlchemy async PostgreSQL connection URL before starting. Neon connectivity has not been verified. Do not commit credentials.
+## Database and providers
 
-## Verification and limitations
+Development defaults to SQLite. For Neon set `DATABASE_URL` to a SQLAlchemy async PostgreSQL URL and `APP_ENV=production`. From backend run `python -m alembic upgrade head` before starting. See [ENVIRONMENT_SETUP.md](ENVIRONMENT_SETUP.md) for configuration.
 
-See [PROJECT_STATUS.md](PROJECT_STATUS.md). The application lacks the requested production access controls and must remain local. The frontend currently uses Vite and React. Production integrations, migrations, worker scheduling and the remaining requested features are unfinished.
+## Status
+
+See [PROJECT_STATUS.md](PROJECT_STATUS.md) and [TEST_REPORT.md](TEST_REPORT.md). The application must remain local until outstanding production access controls and verification are completed. See [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md).

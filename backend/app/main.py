@@ -1,11 +1,12 @@
 import os
 import httpx
+from .config import get_settings
 from datetime import datetime, timezone
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
-from sqlalchemy import String, Text, Integer, Float, DateTime, ForeignKey, select, func
+from sqlalchemy import String, Text, Integer, Float, DateTime, ForeignKey, select, func, text
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase, mapped_column
 
@@ -77,18 +78,21 @@ class BusinessSource(Base):
     website = mapped_column(Text, default="")
     source_url = mapped_column(Text, default="")
 
-engine = create_async_engine(os.getenv("DATABASE_URL", "sqlite+aiosqlite:///./taurus.db"))
+settings = get_settings()
+engine = create_async_engine(settings.effective_database_url, pool_pre_ping=True)
 Session = async_sessionmaker(engine, expire_on_commit=False)
 
 @asynccontextmanager
 async def lifespan(app):
     async with engine.begin() as connection:
-        await connection.run_sync(Base.metadata.create_all)
+        await connection.execute(text("SELECT 1"))
+        if settings.app_env != "production" and settings.effective_database_url.startswith("sqlite"):
+            await connection.run_sync(Base.metadata.create_all)
     yield
     await engine.dispose()
 
 app = FastAPI(title="Taurus Client Intelligence", lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=[os.getenv("FRONTEND_URL", "http://localhost:5173")], allow_methods=["GET","POST","PUT"], allow_headers=["Content-Type"])
+app.add_middleware(CORSMiddleware, allow_origins=[settings.frontend_url], allow_methods=["GET","POST","PUT"], allow_headers=["Content-Type"])
 
 class LeadInput(BaseModel):
     company: str = Field(min_length=1, max_length=200)
@@ -338,4 +342,9 @@ async def overview():
                 "pending": await count(Draft, Draft.status == "Pending"),
                 "approved": await count(Draft, Draft.status == "Approved"),
                 "followups": await count(Followup, Followup.status == "Scheduled")}
+
+from .intelligence import router as intelligence_router
+app.include_router(intelligence_router)
+from .jobs import router as jobs_router
+app.include_router(jobs_router)
 

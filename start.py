@@ -16,6 +16,7 @@ try:
         "--host", "127.0.0.1", "--port", "8000"
     ], cwd=root / "backend"))
     processes.append(subprocess.Popen(["node", str(vite)], cwd=root / "frontend"))
+    processes.append(subprocess.Popen([sys.executable, "-m", "app.worker"], cwd=root / "backend"))
     print("Open http://127.0.0.1:5173 when both servers report ready. Ctrl+C stops them.", flush=True)
     while all(p.poll() is None for p in processes):
         time.sleep(0.5)
