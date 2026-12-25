@@ -3,6 +3,7 @@ import React, {useEffect, useState} from "react";
 import {createRoot} from "react-dom/client";
 import {api, base} from "./api";
 import {matchesLeadSearch} from "./leadSearch";
+import {DiscoveryLocation, type Place} from "./DiscoveryLocation";
 import "./style.css";
 
 type Lead = {id:number;company:string;contact:string;email:string|null;industry:string;status:string;source:string};
@@ -25,6 +26,8 @@ function App(){
  const [notes,setNotes]=useState<Row[]>([]);
  const [editing,setEditing]=useState<Lead|null>(null);
  const [discoveryBusy,setDiscoveryBusy]=useState(false);
+ const [place,setPlace]=useState<Place|null>(null);
+ const [radius,setRadius]=useState(3000);
  const [intel,setIntel]=useState<any>(null);
  const [candidates,setCandidates]=useState<{title:string;url:string}[]>([]);
  const [intelBusy,setIntelBusy]=useState(false);
@@ -50,7 +53,7 @@ function App(){
    setLeads(l);setResearch(r);setDrafts(d);setFollowups(f);setMetrics(m);setError("");
   }catch(e){setError(String(e));}finally{setLoading(false);}
  }
- useEffect(()=>{void reload()},[]);
+ useEffect(()=>{void reload()},[page]);
  useEffect(()=>{void api("/discovery/categories").then(setCategories).catch(e=>setError(String(e)))},[]);
  useEffect(()=>{if(toast){const t=setTimeout(()=>setToast(""),3500);return ()=>clearTimeout(t)}},[toast]);
  async function action(path:string,method:string,data?:unknown){
@@ -71,10 +74,11 @@ function App(){
  async function runDiscovery(e:React.FormEvent<HTMLFormElement>){
   e.preventDefault();
   const form=new FormData(e.currentTarget);
+  if(!place){setError("Find a ZIP / PIN code or select a map location first.");return;}
   if(!form.getAll("categories").length){setError("Select at least one business category.");return;}
   setDiscoveryBusy(true);setError("");
   try{
-   const payload={latitude:Number(form.get("latitude")),longitude:Number(form.get("longitude")),radius_m:Number(form.get("radius")),limit:Number(form.get("limit")),categories:form.getAll("categories")};
+   const payload={latitude:place.latitude,longitude:place.longitude,radius_m:Number(form.get("radius")),limit:Number(form.get("limit")),categories:form.getAll("categories")};
    const interval=Number(form.get("interval"));
    if(interval){await api("/schedules","POST",{kind:"discovery",payload,interval_minutes:interval});setToast("Discovery schedule saved")}
    else{await api("/jobs","POST",{kind:"discovery",payload});setToast("Discovery queued. View progress in Jobs.")}
@@ -101,7 +105,7 @@ function App(){
   catch(e){setError(String(e))}
  }
  async function jobAction(path:string){
-  try{await api(path,"PUT");await loadJobs()}catch(e){setError(String(e))}
+  try{await api(path,"PUT");setError("");await loadJobs()}catch(e){setError(String(e));await loadJobs()}
  }
  const pending=drafts.filter(d=>d.status==="Pending");
  const fields:Record<string,string[]>={Lead:["company","contact","email","industry"],Research:["summary","evidence_url","evidence_excerpt","unknowns"],Draft:["subject","body"],"Follow-up":["due_at"]};
@@ -113,7 +117,7 @@ function App(){
  <main><header><span>Workspace / {page}</span><span className="avatar">TT</span></header>
  <section><div className="eyebrow">TAURUS WORKSPACE</div><h1>{page}</h1>
  <p className="muted">{({"Overview":"Your pipeline and activity at a glance.","Lead Pipeline":"Manage your prospect records.","Research Reports":"Evidence and research saved for your prospects.","Approval Inbox":"Review outreach before any sending.","Follow-ups":"Track upcoming contact reminders."} as Record<string,string>)[page]}</p>
- {error&&<div className="error">{error} <button onClick={()=>void reload()}>Retry</button></div>}
+ {error&&<div className="error">{error} <button onClick={()=>{void reload();if(page==="Jobs")void loadJobs()}}>Retry</button></div>}
  {loading&&<p>Loading workspace…</p>}
  {!loading&&page==="Overview"&&<>
  <div className="stats">{[["Prospects",metrics.leads],["Qualified",metrics.qualified],["Pending approval",metrics.pending],["Scheduled follow-ups",metrics.followups]].map(([label,n])=><article key={label}><small>{label}</small><strong>{n??0}</strong></article>)}</div>
@@ -121,17 +125,16 @@ function App(){
  {leads.length?leads.slice(0,5).map(l=><div className="row" key={l.id}><span>{l.company}</span><span className="pill">{l.status}</span></div>):<p className="empty">No prospects yet. Add your first lead in the pipeline.</p>}</div>
  <div className="panel"><h2>Approval queue</h2><p className="muted">{pending.length} drafts awaiting review</p><button onClick={()=>setPage("Approval Inbox")}>Open inbox</button></div></>}
  {!loading&&page==="Discovery"&&<div className="panel"><h2>Find businesses on OpenStreetMap</h2>
- <form className="dialog" onSubmit={runDiscovery}>
- <label>Latitude<input name="latitude" type="number" step="any" min="-90" max="90" required/></label>
- <label>Longitude<input name="longitude" type="number" step="any" min="-180" max="180" required/></label>
- <label>Radius in metres<input name="radius" type="number" min="100" max="50000" defaultValue="3000" required/></label>
+ <form className="discovery-form" onSubmit={runDiscovery}>
+ <DiscoveryLocation place={place} onChange={setPlace} radius={radius}/>
+ <label>Radius in metres<input name="radius" type="number" min="100" max="50000" value={radius} onChange={e=>setRadius(Number(e.target.value))} required/></label>
  <label>Maximum new leads<input name="limit" type="number" min="1" max="500" defaultValue="50" required/></label>
  <label>Schedule<select name="interval"><option value="0">Run once</option><option value="1440">Daily</option><option value="10080">Weekly</option></select></label>
  <fieldset><legend>Business categories</legend>{categories.map(c=><label key={c}><input type="checkbox" name="categories" value={c}/> {c}</label>)}</fieldset>
  <button className="primary" disabled={discoveryBusy||!categories.length}>{discoveryBusy?"Submitting…":"Submit discovery"}</button>
  </form></div>}
  {!loading&&page==="Jobs"&&<><div className="panel"><h2>Job history</h2><button onClick={()=>void loadJobs()}>Refresh</button>
- {jobs.length?jobs.map(j=><div className="row" key={j.id}><span>#{j.id} · {j.kind} · {j.status} · Attempt {j.attempts}</span><span>{j.error}</span>{["Pending","Running"].includes(j.status)&&<button onClick={()=>void jobAction("/jobs/"+j.id+"/cancel")}>Cancel</button>}</div>):<p className="empty">No jobs yet.</p>}</div>
+ {jobs.length?jobs.map(j=><div className="row" key={j.id}><span>#{j.id} · {j.kind} · {j.status} · Attempt {j.attempts}</span><span>{j.status==="Completed"&&j.kind==="discovery"?`${j.result?.created??0} added · ${j.result?.existing??0} already known`:j.error}</span>{["Pending","Running"].includes(j.status)&&<button onClick={()=>void jobAction("/jobs/"+j.id+"/cancel")}>Cancel</button>}</div>):<p className="empty">No jobs yet.</p>}</div>
  <div className="panel"><h2>Schedules</h2>{schedules.length?schedules.map(s=><div className="row" key={s.id}><span>#{s.id} · Every {s.interval_minutes} minutes · {s.enabled?"Active":"Paused"}</span><button onClick={()=>void jobAction("/schedules/"+s.id+"/"+(s.enabled?"pause":"resume"))}>{s.enabled?"Pause":"Resume"}</button></div>):<p className="empty">Create a schedule from Discovery.</p>}</div></>}
  {!loading&&page==="Integrations"&&<div className="panel"><h2>Provider configuration</h2>
  {Object.entries(integrations).map(([name,value])=><div className="row" key={name}><b>{name}</b><span>{value.configured?"Configured":"Not configured"} · Live verification pending</span></div>)}

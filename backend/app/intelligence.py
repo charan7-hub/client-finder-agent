@@ -102,7 +102,7 @@ async def export_leads():
 
 async def provider_post(url, key, payload):
     if not key.get_secret_value():
-        raise HTTPException(503, "Provider credential is not configured")
+        raise HTTPException(424, "Provider credential is not configured")
     async with httpx.AsyncClient(timeout=60) as client:
         for attempt in range(3):
             try:

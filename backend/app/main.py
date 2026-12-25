@@ -171,11 +171,16 @@ async def discover(data: DiscoveryInput):
         clauses.append(f'nwr(around:{data.radius_m},{data.latitude},{data.longitude}){tag};')
     query = f'[out:json][timeout:25];({"".join(clauses)});out center {data.limit * 3};'
     try:
-        async with httpx.AsyncClient(timeout=35) as client:
+        async with httpx.AsyncClient(timeout=35, headers={
+            "User-Agent": "TeamTaurusClientFinder/1.0 (https://github.com/charan7-hub/client-finder-agent)"
+        }) as client:
             response = await client.post("https://overpass-api.de/api/interpreter", data={"data": query})
             response.raise_for_status()
             result = OSMResponse.model_validate(response.json())
-    except (httpx.HTTPError, ValueError):
+    except httpx.HTTPStatusError as exc:
+        status = exc.response.status_code
+        raise HTTPException(502, f"OpenStreetMap Overpass returned HTTP {status}. Please try again later.")
+    except (httpx.RequestError, ValueError):
         raise HTTPException(502, "OpenStreetMap discovery is unavailable or returned invalid data")
     created = existing = 0
     async with Session() as s:
@@ -347,4 +352,6 @@ from .intelligence import router as intelligence_router
 app.include_router(intelligence_router)
 from .jobs import router as jobs_router
 app.include_router(jobs_router)
+from .geography import router as geography_router
+app.include_router(geography_router)
 
